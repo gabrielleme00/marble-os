@@ -20,6 +20,14 @@ harness = false
 name = "stack_overflow"
 harness = false
 
+[[test]]
+name = "write_to_text"
+harness = false
+
+[[test]]
+name = "execute_data"
+harness = false
+
 [dependencies]
 spin = { version = "0.12.3", default-features = false, features = ["spin_mutex", "lazy"] }
 volatile = "0.6.1"

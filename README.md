@@ -28,7 +28,7 @@ Serial output goes to the terminal (`-serial stdio`). The QEMU monitor listens o
 
 ```
 src/
-  boot.asm        Multiboot2 header, page tables, stack guard page, long-mode switch, calls kernel_main
+  boot.asm        Multiboot2 header, page tables (W^X, guard pages), long-mode switch, calls kernel_main
   main.rs         Kernel entry point (kernel_main) and panic handler
   lib.rs          Library crate shared by the kernel and the tests; init() sets up hardware
   gdt.rs          GDT and TSS, including the dedicated double-fault (IST) stack
@@ -41,7 +41,7 @@ tests/            Integration tests, each one a separate bootable kernel
 scripts/runner.sh Cargo runner (see Testing)
 iso/              GRUB configuration used to build the ISO
 build.rs          Assembles boot.asm with NASM and links it into every binary
-linker.ld         Linker script (kernel loaded at 1 MiB)
+linker.ld         Linker script (kernel loaded at 1 MiB, page-aligned R / RX / RW segments)
 x86_64-marble.json  Custom target specification (soft-float, no red zone)
 ```
 
@@ -85,11 +85,14 @@ Tests that expect a panic or a fault can't use the harness, because success is t
 
 - `tests/should_panic.rs`: a panic reaches the panic handler.
 - `tests/stack_overflow.rs`: a kernel stack overflow hits the guard page and ends in the real double-fault handler on its IST stack.
+- `tests/write_to_text.rs`: writing to kernel code raises a page fault (code is read-only).
+- `tests/execute_data.rs`: jumping into data raises a page fault (data is no-execute).
 
 ## Notes
 
 - The kernel is built with `-sse,+soft-float`, so floating point is done in software and no FPU/SSE setup is needed at boot.
-- Only the first 1 GiB is identity-mapped. The first 2 MiB use 4 KiB pages and the rest use 2 MiB pages.
-- The boot stack is 64 KiB with an unmapped guard page below it, so an overflow raises a page fault instead of corrupting the page tables. The page fault escalates to a double fault, which runs on its own IST stack (`gdt.rs`).
+- Only the first 1 GiB is identity-mapped, and the kernel image must fit in the first 2 MiB (checked by `linker.ld`). The first 2 MiB use 4 KiB pages so permissions can follow the kernel sections: `.text` is read + execute, `.rodata` is read-only, and everything else is read + write and no-execute (W^X, via `EFER.NXE` and `CR0.WP`). The rest of the 1 GiB uses 2 MiB read/write, no-execute pages.
+- The boot stack is 64 KiB and the double-fault (IST) stack is 32 KiB, both in `boot.asm`. Each has an unmapped guard page below it, so an overflow raises a page fault instead of corrupting what sits below. A kernel stack overflow escalates to a double fault, handled on the IST stack (`gdt.rs`). Overflowing the IST stack itself ends in a triple fault.
 - `init()` must load the GDT/TSS before the IDT, because the double-fault IDT entry refers to the IST stack in the TSS.
-- The Multiboot2 magic and info pointer are not passed to `kernel_main` yet.
+- `kernel_main(multiboot_magic, multiboot_info_addr)` receives the Multiboot2 magic and info pointer. The info struct lives outside the ELF segments, so a future frame allocator must mark it as used.
+- If boot fails before Rust runs, `boot.asm` prints `ERR: <code>` at the top-left of the screen: `0` not loaded by Multiboot2, `1` no CPUID, `2` no long mode.

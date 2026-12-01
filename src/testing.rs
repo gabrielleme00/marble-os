@@ -23,7 +23,9 @@ macro_rules! test_entry {
         pub extern "C" fn kernel_main() -> ! {
             $crate::init();
             test_main();
-            loop {}
+            loop {
+                unsafe { core::arch::asm!("hlt"); }
+            }
         }
 
         #[panic_handler]
