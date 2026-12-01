@@ -1,0 +1,32 @@
+[package]
+name = "marble-os"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "marble-os"
+test = false
+bench = false
+
+[lib]
+bench = false
+doctest = false
+
+[[test]]
+name = "should_panic"
+harness = false
+
+[[test]]
+name = "stack_overflow"
+harness = false
+
+[dependencies]
+spin = { version = "0.12.3", default-features = false, features = ["spin_mutex", "lazy"] }
+volatile = "0.6.1"
+x86_64 = "0.15.5"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
